@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+
+public enum Category
+{
+    Food,
+    Transport,
+    Fun,
+    School,
+    Other
+}
+
+public class Income
+{
+    public DateTime Date { get; set; }
+    public string Source { get; set; }
+    public decimal Amount { get; set; }
+
+    public Income(DateTime date, string source, decimal amount)
+    {
+        if (string.IsNullOrWhiteSpace(source)) throw new ValidationException("Avots nedrīkst būt tukšs.");
+        if (amount <= 0) throw new ValidationException("Summai jābūt lielākai par 0.");
+        Date = date;
+        Source = source;
+        Amount = amount;
+    }
+}
+
+public class Expense
+{
+    public DateTime Date { get; set; }
+    public Category Category { get; set; }
+    public decimal Amount { get; set; }
+    public string Note { get; set; }
+
+    public Expense(DateTime date, Category category, decimal amount, string note)
+    {
+        if (string.IsNullOrWhiteSpace(note)) throw new ValidationException("Piezīme nedrīkst būt tukša.");
+        if (amount <= 0) throw new ValidationException("Summai jābūt lielākai par 0.");
+        Date = date;
+        Category = category;
+        Amount = amount;
+        Note = note;
+    }
+}
+
+public class Subscription
+{
+    public string Name { get; set; }
+    public decimal MonthlyPrice { get; set; }
+    public DateTime StartDate { get; set; }
+    public bool IsActive { get; set; }
+
+    public Subscription(string name, decimal monthlyPrice, DateTime startDate, bool isActive)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ValidationException("Nosaukums nedrīkst būt tukšs.");
+        if (monthlyPrice <= 0) throw new ValidationException("Cena jābūt lielāka par 0.");
+        Name = name;
+        MonthlyPrice = monthlyPrice;
+        StartDate = startDate;
+        IsActive = isActive;
+    }
+}
+
+public static class Tools
+{
+    public static decimal SafeParseDecimal(string input)
+    {
+        if (decimal.TryParse(input, out decimal result) && result > 0)
+            return result;
+        throw new ValidationException("Nepareiza decimālvērtība.");
+    }
+
+    public static DateTime SafeParseDate(string input)
+    {
+        if (DateTime.TryParse(input, out DateTime date))
+            return date;
+        throw new ValidationException("Nepareizs datuma formāts.");
+    }
+
+    public static decimal SafeDivide(decimal numerator, decimal denominator)
+    {
+        return denominator == 0 ? 0 : numerator / denominator;
+    }
+
+    public static string Percent(decimal part, decimal total)
+    {
+        return total == 0 ? "0%" : $"{Math.Round((part / total) * 100, 2)}%";
+    }
+
+    public static string ReadNonEmptyString()
+    {
+        string input = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(input)) throw new ValidationException("Ievade nedrīkst būt tukša.");
+        return input;
+    }
+}
+
+public class DataStore
+{
+    public List<Income> Incomes { get; set; } = new();
+    public List<Expense> Expenses { get; set; } = new();
+    public List<Subscription> Subscriptions { get; set; } = new();
+
+    public string ExportToJson()
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        return JsonSerializer.Serialize(this, options);
+    }
+
+    public static DataStore ImportFromJson(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<DataStore>(json);
+        }
+        catch
+        {
+            Console.WriteLine("Kļūda importējot JSON. Dati netika atjaunoti.");
+            return null;
+        }
+    }
+}
+
+public class Program
+{
+    static DataStore store = new();
+
+    public static void Main()
+    {
+        MainMenu();
+    }
+
+    static void MainMenu()
+    {
+        while (true)
+        {
+            Console.WriteLine("\n=== Personīgais finanšu plānotājs ===");
+            Console.WriteLine("1) Ienākumi\n2) Izdevumi\n3) Abonementi\n4) Saraksti\n5) Filtri\n6) Mēneša pārskats\n7) Import/Export JSON\n0) Iziet");
+            string choice = Console.ReadLine();
+            try
+            {
+                switch (choice)
+                {
+                    case "1": ManageIncome(); break;
+                    case "2": ManageExpenses(); break;
+                    case "3": ManageSubscriptions(); break;
+                    case "4": ShowAllSorted(); break;
+                    case "5": ApplyFilters(); break;
+                    case "6": MonthlyReport(); break;
+                    case "7": ImportExportJson(); break;
+                    case "0": return;
+                    default: Console.WriteLine("Nederīga izvēle."); break;
+                }
+            }
+            catch (ValidationException ex)
+            {
+                Console.WriteLine($"Kļūda: {ex.Message}");
+            }
+        }
+    }
+
+    static void ManageIncome()
+    {
+        Console.WriteLine("Ievadi datumu (YYYY-MM-DD):");
+        DateTime date = Tools.SafeParseDate(Console.ReadLine());
+        Console.WriteLine("Ievadi ienākuma avotu:");
+        string source = Tools.ReadNonEmptyString();
+        Console.WriteLine("Ievadi summu:");
+        decimal amount = Tools.SafeParseDecimal(Console.ReadLine());
+        store.Incomes.Add(new Income(date, source, amount));
+        Console.WriteLine("Ienākums pievienots.");
+    }
+
+    static void ManageExpenses()
+    {
+        Console.WriteLine("Ievadi datumu (YYYY-MM-DD):");
+        DateTime date = Tools.SafeParseDate(Console.ReadLine());
+        Console.WriteLine("Izvēlies kategoriju: Food, Transport, Fun, School, Other");
+        Category category = (Category)Enum.Parse(typeof(Category), Console.ReadLine(), true);
+        Console.WriteLine("Ievadi summu:");
+        decimal amount = Tools.SafeParseDecimal(Console.ReadLine());
+        Console.WriteLine("Ievadi piezīmi:");
+        string note = Tools.ReadNonEmptyString();
+        store.Expenses.Add(new Expense(date, category, amount, note));
+        Console.WriteLine("Izdevums pievienots.");
+    }
+
+    static void ManageSubscriptions()
+    {
+        Console.WriteLine("Ievadi abonementa nosaukumu:");
+        string name = Tools.ReadNonEmptyString();
+        Console.WriteLine("Ievadi mēneša cenu:");
+        decimal price = Tools.SafeParseDecimal(Console.ReadLine());
+        Console.WriteLine("Ievadi sākuma datumu (YYYY-MM-DD):");
+        DateTime startDate = Tools.SafeParseDate(Console.ReadLine());
+        Console.WriteLine("Vai aktīvs? (true/false):");
+        bool isActive = bool.Parse(Console.ReadLine());
+        store.Subscriptions.Add(new Subscription(name, price, startDate, isActive));
+        Console.WriteLine("Abonements pievienots.");
+    }
+
+    static void ShowAllSorted()
+    {
+        Console.WriteLine("\n--- Sakārtoti ieraksti ---");
+        var allDates = store.Incomes.Select(i => i.Date)
+            .Concat(store.Expenses.Select(e => e.Date))
+            .Concat(store.Subscriptions.Select(s => s.StartDate))
+            .OrderByDescending(d => d);
+
+        foreach (var date in allDates)
+        {
+            Console.WriteLine(date.ToShortDateString());
+        }
+    }
+
+    static void ApplyFilters()
+    {
+        Console.WriteLine("Ievadi sākuma datumu:");
+        DateTime from = Tools.SafeParseDate(Console.ReadLine());
+        Console.WriteLine("Ievadi beigu datumu:");
+        DateTime to = Tools.SafeParseDate(Console.ReadLine());
+
+        var filtered = store.Expenses.Where(e => e.Date >= from && e.Date <= to);
+        decimal total = filtered.Sum(e => e.Amount);
+        Console.WriteLine($"Izdevumu summa: {total} €");
+    }
+
+    static void MonthlyReport()
+    {
+        Console.WriteLine("Ievadi mēnesi (YYYY-MM):");
+        string input = Console.ReadLine();
+        if (!DateTime.TryParse(input + "-01", out DateTime month)) throw new ValidationException("Nepareizs mēneša formāts.");
+
+        var incomes = store.Incomes.Where(i => i.Date.Year == month.Year && i.Date.Month == month.Month).Sum(i => i.Amount);
+        var expenses = store.Expenses.Where(e => e.Date.Year == month.Year && e.Date.Month == month.Month).ToList();
+        var subscriptions = store.Subscriptions.Where(s => s.IsActive).Sum(s => s.MonthlyPrice);
+
+        decimal totalExpenses = expenses.Sum(e => e.Amount);
+        decimal net = incomes - totalExpenses - subscriptions;
+
+        Console.WriteLine($"\n--- Pārskats par {month:yyyy-MM} ---");
+        Console.WriteLine($"Ienākumi: {incomes} €");
+        Console.WriteLine($"Izdevumi: {totalExpenses} €");
+        Console.WriteLine($"Abonementi: {subscriptions} €");
+        Console.WriteLine($"Neto: {net} €");
+
+        foreach (Category cat in Enum.GetValues(typeof(Category)))
+        {
+            decimal catSum = expenses.Where(e => e.Category == cat).Sum(e => e.Amount);
+            Console.WriteLine($"{cat}: {Tools.Percent(catSum, totalExpenses)}");
+        }
+
+        var maxExpense = expenses.OrderByDescending(e => e.Amount).FirstOrDefault();
+        if (maxExpense != null)
+            Console.WriteLine($"Lielākais izdevums: {maxExpense.Amount} € ({maxExpense.Note})");
+
+        int days = DateTime.DaysInMonth(month.Year, month.Month);
+        Console.WriteLine($"Vidējais dienas tēriņš: {Math.Round(totalExpenses / days, 2)} €");
+    }
+
+    static void ImportExportJson()
+    {
+        Console.WriteLine("1) Eksportēt\n2) Importēt");
+        string choice = Console.ReadLine();
+        if (choice == "1")
+        {
+            Console.WriteLine(store.ExportToJson());
+        }
+        else if (choice == "2")
+        {
+            Console.WriteLine("Ievadi JSON tekstu:");
+            string json = Console.ReadLine();
+            var imported = DataStore.ImportFromJson(json);
+            if (imported != null)
+            {
+                store = imported;
+                Console.WriteLine("Dati importēti.");
+            }
+        }
+    }
+}
